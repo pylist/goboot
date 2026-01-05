@@ -25,6 +25,7 @@ func SetupRouter(r *gin.Engine) {
 	emailHandler := handler.NewEmailHandler()
 	uploadHandler := handler.NewUploadHandler()
 	configHandler := handler.NewConfigHandler()
+	smsHandler := handler.NewSmsHandler()
 
 	api := r.Group("/api")
 
@@ -79,4 +80,20 @@ func SetupRouter(r *gin.Engine) {
 	configAdmin.POST("/refresh", configHandler.RefreshCache)
 	configAdmin.GET("/email", configHandler.GetEmailConfig)
 	configAdmin.POST("/email", configHandler.UpdateEmailConfig)
+
+	// SMS app management (短信应用管理)
+	smsAdmin := admin.Group("/sms")
+	smsAdmin.POST("/app/add", smsHandler.AdminCreateApp)
+	smsAdmin.GET("/app/list", smsHandler.AdminGetAppList)
+	smsAdmin.POST("/app/update", smsHandler.AdminUpdateApp)
+	smsAdmin.POST("/app/delete", smsHandler.AdminDeleteApp)
+	smsAdmin.POST("/app/resetKey", smsHandler.AdminResetAppKey)
+	smsAdmin.GET("/record/list", smsHandler.AdminGetRecordList)
+
+	// ==================== 对外短信 API ====================
+	// 使用独立的路由组，应用 API 签名认证中间件
+	smsAPI := r.Group("/sms", middleware.SmsAPIAuth())
+	smsAPI.POST("/send", smsHandler.SendSingle)
+	smsAPI.POST("/batch", smsHandler.SendBatch)
+	smsAPI.GET("/records", smsHandler.QueryRecords)
 }

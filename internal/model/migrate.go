@@ -7,5 +7,7 @@ func AutoMigrate() error {
 		&User{},
 		&AuditLog{},
 		&SysConfig{},
+		&SmsApp{},
+		&SmsRecord{},
 	)
 }

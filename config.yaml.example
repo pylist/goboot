@@ -51,3 +51,12 @@ rate_limit:
   enabled: true     # 是否启用限流
   requests: 100     # 时间窗口内允许的最大请求数
   window: 60        # 时间窗口（秒），如: 100次/60秒
+
+# 短信服务配置
+sms:
+  provider: mock    # 短信服务商: mock(测试), submail(SUBMAIL国际短信)
+  submail:
+    app_id: ""      # SUBMAIL 应用ID
+    app_key: ""     # SUBMAIL 应用密钥
+    sign_type: normal  # 签名类型: normal(直接使用appKey), md5, sha1
+    sender: ""      # 发送者名称(可选，默认SUBMAIL)

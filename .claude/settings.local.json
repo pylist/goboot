@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "WebFetch(domain:en.mysubmail.com)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}

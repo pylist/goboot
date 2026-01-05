@@ -13,6 +13,7 @@ type Config struct {
 	RateLimit RateLimitConfig `mapstructure:"rate_limit"`
 	Email     EmailConfig     `mapstructure:"email"`
 	Upload    UploadConfig    `mapstructure:"upload"`
+	SMS       SMSConfig       `mapstructure:"sms"`
 }
 
 type ServerConfig struct {
@@ -86,6 +87,18 @@ type UploadConfig struct {
 	MaxImageSize int      `mapstructure:"max_image_size"` // 最大图片大小(MB)
 	AllowedExts  []string `mapstructure:"allowed_exts"`   // 允许的文件扩展名
 	ImageExts    []string `mapstructure:"image_exts"`     // 允许的图片扩展名
+}
+
+type SMSConfig struct {
+	Provider string           `mapstructure:"provider"` // 短信服务商: mock, submail
+	SubMail  SubMailSMSConfig `mapstructure:"submail"`  // SUBMAIL 配置
+}
+
+type SubMailSMSConfig struct {
+	AppID    string `mapstructure:"app_id"`    // SUBMAIL 应用ID
+	AppKey   string `mapstructure:"app_key"`   // SUBMAIL 应用密钥
+	SignType string `mapstructure:"sign_type"` // 签名类型: normal, md5, sha1
+	Sender   string `mapstructure:"sender"`    // 发送者名称
 }
 
 var AppConfig *Config

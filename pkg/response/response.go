@@ -13,8 +13,8 @@ type Response struct {
 }
 
 const (
-	SUCCESS = 0
-	ERROR   = 1
+	SUCCESS = 200
+	ERROR   = 500
 )
 
 func Result(c *gin.Context, code int, message string, data interface{}) {
