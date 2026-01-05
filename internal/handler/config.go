@@ -7,7 +7,7 @@ import (
 	"goboot/internal/service"
 	"goboot/pkg/response"
 
-	"github.com/gofiber/fiber/v3"
+	"github.com/gin-gonic/gin"
 )
 
 type ConfigHandler struct {
@@ -23,10 +23,11 @@ func NewConfigHandler() *ConfigHandler {
 }
 
 // GetAllConfigs 获取所有配置(管理员)
-func (h *ConfigHandler) GetAllConfigs(c fiber.Ctx) error {
+func (h *ConfigHandler) GetAllConfigs(c *gin.Context) {
 	configs, err := h.configService.GetAll()
 	if err != nil {
-		return response.Fail(c, "获取配置失败: "+err.Error())
+		response.Fail(c, "获取配置失败: "+err.Error())
+		return
 	}
 
 	// 按分组整理
@@ -35,29 +36,32 @@ func (h *ConfigHandler) GetAllConfigs(c fiber.Ctx) error {
 		grouped[cfg.ConfigGroup] = append(grouped[cfg.ConfigGroup], cfg)
 	}
 
-	return response.Success(c, grouped)
+	response.Success(c, grouped)
 }
 
 // GetConfigsByGroup 按分组获取配置
-func (h *ConfigHandler) GetConfigsByGroup(c fiber.Ctx) error {
+func (h *ConfigHandler) GetConfigsByGroup(c *gin.Context) {
 	group := c.Query("group")
 	if group == "" {
-		return response.Fail(c, "分组参数不能为空")
+		response.Fail(c, "分组参数不能为空")
+		return
 	}
 
 	configs, err := h.configService.GetByGroup(group)
 	if err != nil {
-		return response.Fail(c, "获取配置失败: "+err.Error())
+		response.Fail(c, "获取配置失败: "+err.Error())
+		return
 	}
 
-	return response.Success(c, configs)
+	response.Success(c, configs)
 }
 
 // GetPublicConfigs 获取公开配置(无需登录)
-func (h *ConfigHandler) GetPublicConfigs(c fiber.Ctx) error {
+func (h *ConfigHandler) GetPublicConfigs(c *gin.Context) {
 	configs, err := h.configService.GetPublic()
 	if err != nil {
-		return response.Fail(c, "获取配置失败: "+err.Error())
+		response.Fail(c, "获取配置失败: "+err.Error())
+		return
 	}
 
 	// 转换为简单的key-value格式
@@ -66,7 +70,7 @@ func (h *ConfigHandler) GetPublicConfigs(c fiber.Ctx) error {
 		result[cfg.ConfigKey] = cfg.ConfigValue
 	}
 
-	return response.Success(c, result)
+	response.Success(c, result)
 }
 
 // CreateConfigRequest 创建配置请求
@@ -82,14 +86,16 @@ type CreateConfigRequest struct {
 }
 
 // CreateConfig 创建配置
-func (h *ConfigHandler) CreateConfig(c fiber.Ctx) error {
+func (h *ConfigHandler) CreateConfig(c *gin.Context) {
 	var req CreateConfigRequest
-	if err := c.Bind().Body(&req); err != nil {
-		return response.Fail(c, "参数错误: "+err.Error())
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, "参数错误: "+err.Error())
+		return
 	}
 
 	if req.ConfigKey == "" {
-		return response.Fail(c, "配置键不能为空")
+		response.Fail(c, "配置键不能为空")
+		return
 	}
 
 	// 设置默认值
@@ -113,11 +119,12 @@ func (h *ConfigHandler) CreateConfig(c fiber.Ctx) error {
 
 	if err := h.configService.Create(config); err != nil {
 		h.auditService.LogFail(c, model.ActionCreate, model.ModuleConfig, req.ConfigKey, err.Error())
-		return response.Fail(c, "创建配置失败: "+err.Error())
+		response.Fail(c, "创建配置失败: "+err.Error())
+		return
 	}
 
 	h.auditService.LogSuccess(c, model.ActionCreate, model.ModuleConfig, req.ConfigKey, "创建系统配置")
-	return response.Success(c, config)
+	response.Success(c, config)
 }
 
 // UpdateConfigRequest 更新配置请求
@@ -134,14 +141,16 @@ type UpdateConfigRequest struct {
 }
 
 // UpdateConfig 更新配置
-func (h *ConfigHandler) UpdateConfig(c fiber.Ctx) error {
+func (h *ConfigHandler) UpdateConfig(c *gin.Context) {
 	var req UpdateConfigRequest
-	if err := c.Bind().Body(&req); err != nil {
-		return response.Fail(c, "参数错误: "+err.Error())
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, "参数错误: "+err.Error())
+		return
 	}
 
 	if req.ID == 0 {
-		return response.Fail(c, "配置ID不能为空")
+		response.Fail(c, "配置ID不能为空")
+		return
 	}
 
 	config := &model.SysConfig{
@@ -158,11 +167,12 @@ func (h *ConfigHandler) UpdateConfig(c fiber.Ctx) error {
 
 	if err := h.configService.Update(config); err != nil {
 		h.auditService.LogFail(c, model.ActionUpdate, model.ModuleConfig, req.ConfigKey, err.Error())
-		return response.Fail(c, "更新配置失败: "+err.Error())
+		response.Fail(c, "更新配置失败: "+err.Error())
+		return
 	}
 
 	h.auditService.LogSuccess(c, model.ActionUpdate, model.ModuleConfig, req.ConfigKey, "更新系统配置")
-	return response.SuccessWithMessage(c, "更新成功", config)
+	response.SuccessWithMessage(c, "更新成功", config)
 }
 
 // BatchUpdateRequest 批量更新请求
@@ -171,23 +181,26 @@ type BatchUpdateRequest struct {
 }
 
 // BatchUpdateConfigs 批量更新配置值
-func (h *ConfigHandler) BatchUpdateConfigs(c fiber.Ctx) error {
+func (h *ConfigHandler) BatchUpdateConfigs(c *gin.Context) {
 	var req BatchUpdateRequest
-	if err := c.Bind().Body(&req); err != nil {
-		return response.Fail(c, "参数错误: "+err.Error())
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, "参数错误: "+err.Error())
+		return
 	}
 
 	if len(req.Configs) == 0 {
-		return response.Fail(c, "配置数据不能为空")
+		response.Fail(c, "配置数据不能为空")
+		return
 	}
 
 	if err := h.configService.BatchUpdate(req.Configs); err != nil {
 		h.auditService.LogFail(c, model.ActionUpdate, model.ModuleConfig, "", err.Error())
-		return response.Fail(c, "批量更新失败: "+err.Error())
+		response.Fail(c, "批量更新失败: "+err.Error())
+		return
 	}
 
 	h.auditService.LogSuccess(c, model.ActionUpdate, model.ModuleConfig, "", "批量更新系统配置")
-	return response.SuccessWithMessage(c, "更新成功", nil)
+	response.SuccessWithMessage(c, "更新成功", nil)
 }
 
 // DeleteConfigRequest 删除配置请求
@@ -196,42 +209,47 @@ type DeleteConfigRequest struct {
 }
 
 // DeleteConfig 删除配置
-func (h *ConfigHandler) DeleteConfig(c fiber.Ctx) error {
+func (h *ConfigHandler) DeleteConfig(c *gin.Context) {
 	var req DeleteConfigRequest
-	if err := c.Bind().Body(&req); err != nil {
-		return response.Fail(c, "参数错误: "+err.Error())
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, "参数错误: "+err.Error())
+		return
 	}
 
 	if req.ID == 0 {
-		return response.Fail(c, "配置ID不能为空")
+		response.Fail(c, "配置ID不能为空")
+		return
 	}
 
 	if err := h.configService.Delete(req.ID); err != nil {
 		h.auditService.LogFail(c, model.ActionDelete, model.ModuleConfig, "", err.Error())
-		return response.Fail(c, "删除配置失败: "+err.Error())
+		response.Fail(c, "删除配置失败: "+err.Error())
+		return
 	}
 
 	h.auditService.LogSuccess(c, model.ActionDelete, model.ModuleConfig, "", "删除系统配置")
-	return response.SuccessWithMessage(c, "删除成功", nil)
+	response.SuccessWithMessage(c, "删除成功", nil)
 }
 
 // RefreshCache 刷新配置缓存
-func (h *ConfigHandler) RefreshCache(c fiber.Ctx) error {
+func (h *ConfigHandler) RefreshCache(c *gin.Context) {
 	if err := h.configService.LoadAll(); err != nil {
-		return response.Fail(c, "刷新缓存失败: "+err.Error())
+		response.Fail(c, "刷新缓存失败: "+err.Error())
+		return
 	}
 
 	h.auditService.LogSuccess(c, model.ActionUpdate, model.ModuleConfig, "", "刷新配置缓存")
-	return response.SuccessWithMessage(c, "缓存刷新成功", nil)
+	response.SuccessWithMessage(c, "缓存刷新成功", nil)
 }
 
 // GetEmailConfig 获取邮件配置
-func (h *ConfigHandler) GetEmailConfig(c fiber.Ctx) error {
+func (h *ConfigHandler) GetEmailConfig(c *gin.Context) {
 	configs, err := h.configService.GetByGroup(model.ConfigGroupEmail)
 	if err != nil {
-		return response.Fail(c, "获取配置失败: "+err.Error())
+		response.Fail(c, "获取配置失败: "+err.Error())
+		return
 	}
-	return response.Success(c, configs)
+	response.Success(c, configs)
 }
 
 // UpdateEmailConfigRequest 更新邮件配置请求
@@ -249,10 +267,11 @@ type UpdateEmailConfigRequest struct {
 }
 
 // UpdateEmailConfig 更新邮件配置
-func (h *ConfigHandler) UpdateEmailConfig(c fiber.Ctx) error {
+func (h *ConfigHandler) UpdateEmailConfig(c *gin.Context) {
 	var req UpdateEmailConfigRequest
-	if err := c.Bind().Body(&req); err != nil {
-		return response.Fail(c, "参数错误: "+err.Error())
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, "参数错误: "+err.Error())
+		return
 	}
 
 	configs := map[string]string{
@@ -270,11 +289,12 @@ func (h *ConfigHandler) UpdateEmailConfig(c fiber.Ctx) error {
 
 	if err := h.configService.BatchUpdate(configs); err != nil {
 		h.auditService.LogFail(c, model.ActionUpdate, model.ModuleConfig, "email", err.Error())
-		return response.Fail(c, "更新邮件配置失败: "+err.Error())
+		response.Fail(c, "更新邮件配置失败: "+err.Error())
+		return
 	}
 
 	h.auditService.LogSuccess(c, model.ActionUpdate, model.ModuleConfig, "email", "更新邮件配置")
-	return response.SuccessWithMessage(c, "邮件配置更新成功", nil)
+	response.SuccessWithMessage(c, "邮件配置更新成功", nil)
 }
 
 // 辅助函数

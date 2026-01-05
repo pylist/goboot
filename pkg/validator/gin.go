@@ -3,7 +3,7 @@ package validator
 import (
 	"goboot/pkg/response"
 
-	"github.com/gofiber/fiber/v3"
+	"github.com/gin-gonic/gin"
 )
 
 // BindAndValidate 绑定请求体并验证
@@ -11,44 +11,49 @@ import (
 //
 //	var req LoginRequest
 //	if err := validator.BindAndValidate(c, &req); err != nil {
-//	    return err // 已经返回了标准错误响应
+//	    return // 已经返回了标准错误响应
 //	}
-func BindAndValidate(c fiber.Ctx, req any) error {
+func BindAndValidate(c *gin.Context, req any) bool {
 	// 绑定请求体
-	if err := c.Bind().Body(req); err != nil {
-		return response.Fail(c, "参数格式错误: "+err.Error())
+	if err := c.ShouldBindJSON(req); err != nil {
+		response.Fail(c, "参数格式错误: "+err.Error())
+		return false
 	}
 
 	// 执行验证
 	if err := Validate(req); err != nil {
-		return response.Fail(c, "参数错误: "+err.Error())
+		response.Fail(c, "参数错误: "+err.Error())
+		return false
 	}
 
-	return nil
+	return true
 }
 
 // BindQueryAndValidate 绑定Query参数并验证
-func BindQueryAndValidate(c fiber.Ctx, req any) error {
+func BindQueryAndValidate(c *gin.Context, req any) bool {
 	// 绑定Query参数
-	if err := c.Bind().Query(req); err != nil {
-		return response.Fail(c, "参数格式错误: "+err.Error())
+	if err := c.ShouldBindQuery(req); err != nil {
+		response.Fail(c, "参数格式错误: "+err.Error())
+		return false
 	}
 
 	// 执行验证
 	if err := Validate(req); err != nil {
-		return response.Fail(c, "参数错误: "+err.Error())
+		response.Fail(c, "参数错误: "+err.Error())
+		return false
 	}
 
-	return nil
+	return true
 }
 
 // MustValidate 仅验证（不绑定），返回错误响应
 // 适用于已经绑定后需要再次验证的场景
-func MustValidate(c fiber.Ctx, req any) error {
+func MustValidate(c *gin.Context, req any) bool {
 	if err := Validate(req); err != nil {
-		return response.Fail(c, "参数错误: "+err.Error())
+		response.Fail(c, "参数错误: "+err.Error())
+		return false
 	}
-	return nil
+	return true
 }
 
 // ValidateVar 验证单个变量

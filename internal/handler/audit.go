@@ -5,7 +5,7 @@ import (
 	"goboot/pkg/response"
 	"time"
 
-	"github.com/gofiber/fiber/v3"
+	"github.com/gin-gonic/gin"
 )
 
 type AuditHandler struct {
@@ -29,9 +29,9 @@ type AuditLogListRequest struct {
 }
 
 // GetAuditLogs 获取审计日志列表
-func (h *AuditHandler) GetAuditLogs(c fiber.Ctx) error {
+func (h *AuditHandler) GetAuditLogs(c *gin.Context) {
 	var req AuditLogListRequest
-	if err := c.Bind().Body(&req); err != nil {
+	if err := c.ShouldBindJSON(&req); err != nil {
 		req.Page = 1
 		req.PageSize = 10
 	}
@@ -70,8 +70,9 @@ func (h *AuditHandler) GetAuditLogs(c fiber.Ctx) error {
 
 	logs, total, err := h.auditService.GetLogs(serviceReq)
 	if err != nil {
-		return response.Fail(c, err.Error())
+		response.Fail(c, err.Error())
+		return
 	}
 
-	return response.SuccessWithPage(c, logs, total, req.Page, req.PageSize)
+	response.SuccessWithPage(c, logs, total, req.Page, req.PageSize)
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"goboot/config"
 	"goboot/internal/model"
@@ -10,11 +11,13 @@ import (
 	"goboot/router"
 	"log"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
-	"github.com/gofiber/fiber/v3"
+	"github.com/gin-gonic/gin"
 )
 
 func main() {
@@ -68,23 +71,34 @@ func main() {
 	// Load system configs to cache
 	service.GetConfigService()
 
-	// Create Fiber app
-	app := fiber.New()
+	// Set Gin mode based on environment
+	if config.AppConfig.Server.Mode == "release" {
+		gin.SetMode(gin.ReleaseMode)
+	}
+
+	// Create Gin engine
+	r := gin.New()
 
 	// Setup router
-	router.SetupRouter(app)
+	router.SetupRouter(r)
 
 	// Initialize and start cron scheduler
 	cronSvc := service.GetCronService()
 	registerCronJobs(cronSvc)
 	cronSvc.Start()
 
-	// Start server in goroutine
+	// Create HTTP server
 	addr := fmt.Sprintf("%s:%d", config.AppConfig.Server.Host, config.AppConfig.Server.Port)
+	srv := &http.Server{
+		Addr:    addr,
+		Handler: r,
+	}
+
+	// Start server in goroutine
 	serverErr := make(chan error, 1)
 	go func() {
 		logger.Info("Server starting", slog.String("addr", addr))
-		if err := app.Listen(addr); err != nil {
+		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			logger.Error("Failed to start server", slog.Any("error", err))
 			serverErr <- err
 		}
@@ -108,8 +122,10 @@ func main() {
 	// Stop cron scheduler and wait for running jobs
 	cronSvc.Stop()
 
-	// Graceful shutdown
-	if err := app.Shutdown(); err != nil {
+	// Graceful shutdown with timeout
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(ctx); err != nil {
 		logger.Error("Server forced to shutdown", slog.Any("error", err))
 	}
 

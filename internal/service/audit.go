@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/gofiber/fiber/v3"
+	"github.com/gin-gonic/gin"
 )
 
 type AuditService struct{}
@@ -16,15 +16,15 @@ func NewAuditService() *AuditService {
 }
 
 // Log 记录审计日志
-func (s *AuditService) Log(c fiber.Ctx, action, module, target, detail string, status int) {
+func (s *AuditService) Log(c *gin.Context, action, module, target, detail string, status int) {
 	var userID uint
 	var username string
 
 	// 获取当前用户信息
-	if id := c.Locals("userID"); id != nil {
+	if id, exists := c.Get("userID"); exists {
 		userID = id.(uint)
 	}
-	if name := c.Locals("username"); name != nil {
+	if name, exists := c.Get("username"); exists {
 		username = name.(string)
 	}
 
@@ -35,8 +35,8 @@ func (s *AuditService) Log(c fiber.Ctx, action, module, target, detail string, s
 		Module:    module,
 		Target:    target,
 		Detail:    detail,
-		IP:        c.IP(),
-		UserAgent: string(c.Request().Header.UserAgent()),
+		IP:        c.ClientIP(),
+		UserAgent: c.Request.UserAgent(),
 		Status:    status,
 	}
 
@@ -49,12 +49,12 @@ func (s *AuditService) Log(c fiber.Ctx, action, module, target, detail string, s
 }
 
 // LogSuccess 记录成功操作
-func (s *AuditService) LogSuccess(c fiber.Ctx, action, module, target, detail string) {
+func (s *AuditService) LogSuccess(c *gin.Context, action, module, target, detail string) {
 	s.Log(c, action, module, target, detail, 1)
 }
 
 // LogFail 记录失败操作
-func (s *AuditService) LogFail(c fiber.Ctx, action, module, target, detail string) {
+func (s *AuditService) LogFail(c *gin.Context, action, module, target, detail string) {
 	s.Log(c, action, module, target, detail, 0)
 }
 

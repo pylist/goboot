@@ -6,53 +6,65 @@ import (
 	"goboot/pkg/utils"
 	"strings"
 
-	"github.com/gofiber/fiber/v3"
+	"github.com/gin-gonic/gin"
 )
 
 var userService = service.NewUserService()
 
-func JWTAuth() fiber.Handler {
-	return func(c fiber.Ctx) error {
-		authHeader := c.Get("Authorization")
+func JWTAuth() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		authHeader := c.GetHeader("Authorization")
 		if authHeader == "" {
-			return response.Unauthorized(c, "请先登录")
+			response.Unauthorized(c, "请先登录")
+			c.Abort()
+			return
 		}
 
 		parts := strings.SplitN(authHeader, " ", 2)
 		if !(len(parts) == 2 && parts[0] == "Bearer") {
-			return response.Unauthorized(c, "无效的认证格式")
+			response.Unauthorized(c, "无效的认证格式")
+			c.Abort()
+			return
 		}
 
 		token := parts[1]
 
 		// 检查token是否在黑名单中
 		if userService.IsTokenBlacklisted(token) {
-			return response.Unauthorized(c, "token已失效，请重新登录")
+			response.Unauthorized(c, "token已失效，请重新登录")
+			c.Abort()
+			return
 		}
 
 		claims, err := utils.ParseToken(token)
 		if err != nil {
-			return response.Unauthorized(c, "无效的token")
+			response.Unauthorized(c, "无效的token")
+			c.Abort()
+			return
 		}
 
-		c.Locals("userID", claims.UserID)
-		c.Locals("username", claims.Username)
-		c.Locals("role", claims.Role)
-		return c.Next()
+		c.Set("userID", claims.UserID)
+		c.Set("username", claims.Username)
+		c.Set("role", claims.Role)
+		c.Next()
 	}
 }
 
-func AdminAuth() fiber.Handler {
-	return func(c fiber.Ctx) error {
-		role := c.Locals("role")
-		if role == nil {
-			return response.Unauthorized(c, "请先登录")
+func AdminAuth() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		role, exists := c.Get("role")
+		if !exists {
+			response.Unauthorized(c, "请先登录")
+			c.Abort()
+			return
 		}
 
 		if role.(int8) != 1 {
-			return response.Forbidden(c, "无权限访问")
+			response.Forbidden(c, "无权限访问")
+			c.Abort()
+			return
 		}
 
-		return c.Next()
+		c.Next()
 	}
 }
