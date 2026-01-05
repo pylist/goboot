@@ -4,22 +4,21 @@ import (
 	"goboot/internal/handler"
 	"goboot/internal/middleware"
 
-	"github.com/gofiber/fiber/v3"
-	"github.com/gofiber/fiber/v3/middleware/static"
+	"github.com/gin-gonic/gin"
 )
 
-func SetupRouter(app *fiber.App) {
-	app.Use(middleware.Logger())
-	app.Use(middleware.Recovery())
-	app.Use(middleware.Cors())
-	app.Use(middleware.RateLimiter())
+func SetupRouter(r *gin.Engine) {
+	r.Use(middleware.Logger())
+	r.Use(middleware.Recovery())
+	r.Use(middleware.Cors())
+	r.Use(middleware.RateLimiter())
 
 	// 静态文件服务(上传文件访问)
-	app.Get("/uploads/*", static.New("./uploads"))
+	r.Static("/uploads", "./uploads")
 
 	// 健康检查接口
-	app.Get("/ping", handler.Ping)
-	app.Get("/health", handler.HealthCheck)
+	r.GET("/ping", handler.Ping)
+	r.GET("/health", handler.HealthCheck)
 
 	userHandler := handler.NewUserHandler()
 	auditHandler := handler.NewAuditHandler()
@@ -27,57 +26,57 @@ func SetupRouter(app *fiber.App) {
 	uploadHandler := handler.NewUploadHandler()
 	configHandler := handler.NewConfigHandler()
 
-	api := app.Group("/api")
+	api := r.Group("/api")
 
 	// Public routes
 	userAuth := api.Group("/auth")
-	userAuth.Post("/register", userHandler.Register)
-	userAuth.Post("/login", userHandler.Login)
-	userAuth.Post("/refreshToken", userHandler.RefreshToken)
-	userAuth.Post("/logout", userHandler.Logout)
-	userAuth.Post("/forgotPassword", emailHandler.ForgotPassword)
-	userAuth.Post("/resetPassword", emailHandler.ResetPassword)
+	userAuth.POST("/register", userHandler.Register)
+	userAuth.POST("/login", userHandler.Login)
+	userAuth.POST("/refreshToken", userHandler.RefreshToken)
+	userAuth.POST("/logout", userHandler.Logout)
+	userAuth.POST("/forgotPassword", emailHandler.ForgotPassword)
+	userAuth.POST("/resetPassword", emailHandler.ResetPassword)
 
 	// 公开配置(无需登录)
-	api.Get("/config/public", configHandler.GetPublicConfigs)
+	api.GET("/config/public", configHandler.GetPublicConfigs)
 
 	// User authenticated routes
 	auth := api.Group("", middleware.JWTAuth())
-	auth.Get("/user/profile", userHandler.GetProfile)
-	auth.Post("/user/updateProfile", userHandler.UpdateProfile)
-	auth.Post("/user/changePassword", userHandler.ChangePassword)
+	auth.GET("/user/profile", userHandler.GetProfile)
+	auth.POST("/user/updateProfile", userHandler.UpdateProfile)
+	auth.POST("/user/changePassword", userHandler.ChangePassword)
 
 	// Upload routes (需要登录)
 	upload := auth.Group("/upload")
-	upload.Post("/file", uploadHandler.UploadFile)
-	upload.Post("/image", uploadHandler.UploadImage)
-	upload.Post("/files", uploadHandler.UploadFiles)
-	upload.Post("/delete", uploadHandler.DeleteFile)
-	upload.Get("/info", uploadHandler.GetFileInfo)
+	upload.POST("/file", uploadHandler.UploadFile)
+	upload.POST("/image", uploadHandler.UploadImage)
+	upload.POST("/files", uploadHandler.UploadFiles)
+	upload.POST("/delete", uploadHandler.DeleteFile)
+	upload.GET("/info", uploadHandler.GetFileInfo)
 
 	// Admin routes
 	admin := api.Group("/admin", middleware.JWTAuth(), middleware.AdminAuth())
 	// User management
-	admin.Post("/user/list", userHandler.AdminGetUserList)
-	admin.Post("/user/add", userHandler.AdminCreateUser)
-	admin.Get("/user/detail", userHandler.AdminGetUserDetail)
-	admin.Post("/user/update", userHandler.AdminUpdateUser)
-	admin.Post("/user/delete", userHandler.AdminDeleteUser)
-	admin.Post("/user/resetPassword", userHandler.AdminResetPassword)
-	admin.Post("/user/updateStatus", userHandler.AdminUpdateUserStatus)
+	admin.POST("/user/list", userHandler.AdminGetUserList)
+	admin.POST("/user/add", userHandler.AdminCreateUser)
+	admin.GET("/user/detail", userHandler.AdminGetUserDetail)
+	admin.POST("/user/update", userHandler.AdminUpdateUser)
+	admin.POST("/user/delete", userHandler.AdminDeleteUser)
+	admin.POST("/user/resetPassword", userHandler.AdminResetPassword)
+	admin.POST("/user/updateStatus", userHandler.AdminUpdateUserStatus)
 
 	// Audit log
-	admin.Post("/audit/list", auditHandler.GetAuditLogs)
+	admin.POST("/audit/list", auditHandler.GetAuditLogs)
 
 	// Config management (系统配置管理)
 	configAdmin := admin.Group("/config")
-	configAdmin.Get("/list", configHandler.GetAllConfigs)
-	configAdmin.Get("/group", configHandler.GetConfigsByGroup)
-	configAdmin.Post("/add", configHandler.CreateConfig)
-	configAdmin.Post("/update", configHandler.UpdateConfig)
-	configAdmin.Post("/delete", configHandler.DeleteConfig)
-	configAdmin.Post("/batchUpdate", configHandler.BatchUpdateConfigs)
-	configAdmin.Post("/refresh", configHandler.RefreshCache)
-	configAdmin.Get("/email", configHandler.GetEmailConfig)
-	configAdmin.Post("/email", configHandler.UpdateEmailConfig)
+	configAdmin.GET("/list", configHandler.GetAllConfigs)
+	configAdmin.GET("/group", configHandler.GetConfigsByGroup)
+	configAdmin.POST("/add", configHandler.CreateConfig)
+	configAdmin.POST("/update", configHandler.UpdateConfig)
+	configAdmin.POST("/delete", configHandler.DeleteConfig)
+	configAdmin.POST("/batchUpdate", configHandler.BatchUpdateConfigs)
+	configAdmin.POST("/refresh", configHandler.RefreshCache)
+	configAdmin.GET("/email", configHandler.GetEmailConfig)
+	configAdmin.POST("/email", configHandler.UpdateEmailConfig)
 }

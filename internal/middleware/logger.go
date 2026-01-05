@@ -3,27 +3,28 @@ package middleware
 import (
 	"goboot/pkg/logger"
 	"log/slog"
+	"net/http"
 	"time"
 
-	"github.com/gofiber/fiber/v3"
+	"github.com/gin-gonic/gin"
 )
 
-func Logger() fiber.Handler {
-	return func(c fiber.Ctx) error {
+func Logger() gin.HandlerFunc {
+	return func(c *gin.Context) {
 		start := time.Now()
-		path := c.Path()
-		query := string(c.Request().URI().QueryString())
+		path := c.Request.URL.Path
+		query := c.Request.URL.RawQuery
 
-		err := c.Next()
+		c.Next()
 
 		latency := time.Since(start)
 		if latency > time.Minute {
 			latency = latency.Truncate(time.Second)
 		}
-		status := c.Response().StatusCode()
-		clientIP := c.IP()
-		method := c.Method()
-		userAgent := string(c.Request().Header.UserAgent())
+		status := c.Writer.Status()
+		clientIP := c.ClientIP()
+		method := c.Request.Method
+		userAgent := c.Request.UserAgent()
 
 		attrs := []any{
 			slog.Int("status", status),
@@ -35,8 +36,8 @@ func Logger() fiber.Handler {
 			slog.String("latency", latency.String()),
 		}
 
-		if err != nil {
-			attrs = append(attrs, slog.String("error", err.Error()))
+		if len(c.Errors) > 0 {
+			attrs = append(attrs, slog.String("error", c.Errors.String()))
 			logger.Error("Request error", attrs...)
 		} else if status >= 500 {
 			logger.Error("Server error", attrs...)
@@ -45,23 +46,21 @@ func Logger() fiber.Handler {
 		} else {
 			logger.Info("Request", attrs...)
 		}
-
-		return err
 	}
 }
 
-func Recovery() fiber.Handler {
-	return func(c fiber.Ctx) error {
+func Recovery() gin.HandlerFunc {
+	return func(c *gin.Context) {
 		defer func() {
 			if err := recover(); err != nil {
 				logger.Error("Panic recovered",
 					slog.Any("error", err),
-					slog.String("path", c.Path()),
-					slog.String("method", c.Method()),
+					slog.String("path", c.Request.URL.Path),
+					slog.String("method", c.Request.Method),
 				)
-				_ = c.SendStatus(fiber.StatusInternalServerError)
+				c.AbortWithStatus(http.StatusInternalServerError)
 			}
 		}()
-		return c.Next()
+		c.Next()
 	}
 }

@@ -8,7 +8,7 @@ import (
 	"goboot/pkg/validator"
 	"strconv"
 
-	"github.com/gofiber/fiber/v3"
+	"github.com/gin-gonic/gin"
 )
 
 type UserHandler struct {
@@ -36,40 +36,42 @@ type LoginRequest struct {
 	Password string `json:"password" validate:"required" label:"密码"`
 }
 
-func (h *UserHandler) Register(c fiber.Ctx) error {
+func (h *UserHandler) Register(c *gin.Context) {
 	var req RegisterRequest
-	if err := validator.BindAndValidate(c, &req); err != nil {
-		return err
+	if !validator.BindAndValidate(c, &req) {
+		return
 	}
 
 	user, err := h.userService.Register(req.Username, req.Password, req.Nickname, req.Phone, req.Email)
 	if err != nil {
 		h.auditService.LogFail(c, model.ActionRegister, model.ModuleAuth, req.Username, err.Error())
-		return response.Fail(c, err.Error())
+		response.Fail(c, err.Error())
+		return
 	}
 
 	h.auditService.LogSuccess(c, model.ActionRegister, model.ModuleAuth, req.Username, "用户注册成功")
-	return response.SuccessWithMessage(c, "注册成功", user)
+	response.SuccessWithMessage(c, "注册成功", user)
 }
 
-func (h *UserHandler) Login(c fiber.Ctx) error {
+func (h *UserHandler) Login(c *gin.Context) {
 	var req LoginRequest
-	if err := validator.BindAndValidate(c, &req); err != nil {
-		return err
+	if !validator.BindAndValidate(c, &req) {
+		return
 	}
 
 	tokenPair, user, err := h.userService.Login(req.Username, req.Password)
 	if err != nil {
 		h.auditService.LogFail(c, model.ActionLogin, model.ModuleAuth, req.Username, err.Error())
-		return response.Fail(c, err.Error())
+		response.Fail(c, err.Error())
+		return
 	}
 
 	// 登录成功后设置用户信息用于审计日志
-	c.Locals("userID", user.ID)
-	c.Locals("username", user.Username)
+	c.Set("userID", user.ID)
+	c.Set("username", user.Username)
 	h.auditService.LogSuccess(c, model.ActionLogin, model.ModuleAuth, req.Username, "用户登录成功")
 
-	return response.Success(c, fiber.Map{
+	response.Success(c, gin.H{
 		"accessToken":  tokenPair.AccessToken,
 		"refreshToken": tokenPair.RefreshToken,
 		"expiresIn":    tokenPair.ExpiresIn,
@@ -81,32 +83,34 @@ type RefreshTokenRequest struct {
 	RefreshToken string `json:"refreshToken" validate:"required" label:"刷新令牌"`
 }
 
-func (h *UserHandler) RefreshToken(c fiber.Ctx) error {
+func (h *UserHandler) RefreshToken(c *gin.Context) {
 	var req RefreshTokenRequest
-	if err := validator.BindAndValidate(c, &req); err != nil {
-		return err
+	if !validator.BindAndValidate(c, &req) {
+		return
 	}
 
 	tokenPair, err := h.userService.RefreshToken(req.RefreshToken)
 	if err != nil {
-		return response.Unauthorized(c, err.Error())
+		response.Unauthorized(c, err.Error())
+		return
 	}
 
-	return response.Success(c, fiber.Map{
+	response.Success(c, gin.H{
 		"accessToken":  tokenPair.AccessToken,
 		"refreshToken": tokenPair.RefreshToken,
 		"expiresIn":    tokenPair.ExpiresIn,
 	})
 }
 
-func (h *UserHandler) GetProfile(c fiber.Ctx) error {
-	userID := c.Locals("userID").(uint)
+func (h *UserHandler) GetProfile(c *gin.Context) {
+	userID := c.MustGet("userID").(uint)
 	user, err := h.userService.GetUserByID(userID)
 	if err != nil {
-		return response.Fail(c, err.Error())
+		response.Fail(c, err.Error())
+		return
 	}
 
-	return response.Success(c, user)
+	response.Success(c, user)
 }
 
 type UpdateProfileRequest struct {
@@ -116,19 +120,21 @@ type UpdateProfileRequest struct {
 	Avatar   string `json:"avatar"`
 }
 
-func (h *UserHandler) UpdateProfile(c fiber.Ctx) error {
-	userID := c.Locals("userID").(uint)
+func (h *UserHandler) UpdateProfile(c *gin.Context) {
+	userID := c.MustGet("userID").(uint)
 	var req UpdateProfileRequest
-	if err := c.Bind().Body(&req); err != nil {
-		return response.Fail(c, "参数错误: "+err.Error())
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, "参数错误: "+err.Error())
+		return
 	}
 
 	user, err := h.userService.UpdateProfile(userID, req.Nickname, req.Phone, req.Email, req.Avatar)
 	if err != nil {
-		return response.Fail(c, err.Error())
+		response.Fail(c, err.Error())
+		return
 	}
 
-	return response.Success(c, user)
+	response.Success(c, user)
 }
 
 type ChangePasswordRequest struct {
@@ -136,46 +142,49 @@ type ChangePasswordRequest struct {
 	NewPassword string `json:"newPassword" validate:"required,min=6,max=20" label:"新密码"`
 }
 
-func (h *UserHandler) ChangePassword(c fiber.Ctx) error {
-	userID := c.Locals("userID").(uint)
+func (h *UserHandler) ChangePassword(c *gin.Context) {
+	userID := c.MustGet("userID").(uint)
 	var req ChangePasswordRequest
-	if err := validator.BindAndValidate(c, &req); err != nil {
-		return err
+	if !validator.BindAndValidate(c, &req) {
+		return
 	}
 
 	err := h.userService.ChangePassword(userID, req.OldPassword, req.NewPassword)
 	if err != nil {
 		h.auditService.LogFail(c, model.ActionChangePassword, model.ModuleUser, fmt.Sprintf("%d", userID), err.Error())
-		return response.Fail(c, err.Error())
+		response.Fail(c, err.Error())
+		return
 	}
 
 	h.auditService.LogSuccess(c, model.ActionChangePassword, model.ModuleUser, fmt.Sprintf("%d", userID), "用户修改密码")
-	return response.SuccessWithMessage(c, "密码修改成功", nil)
+	response.SuccessWithMessage(c, "密码修改成功", nil)
 }
 
 type LogoutRequest struct {
 	RefreshToken string `json:"refreshToken"`
 }
 
-func (h *UserHandler) Logout(c fiber.Ctx) error {
-	userID, _ := c.Locals("userID").(uint)
+func (h *UserHandler) Logout(c *gin.Context) {
+	userID, _ := c.Get("userID")
+	uid, _ := userID.(uint)
 
 	// 获取access token
-	accessToken := c.Get("Authorization")
+	accessToken := c.GetHeader("Authorization")
 	if len(accessToken) > 7 {
 		accessToken = accessToken[7:] // 去掉 "Bearer "
 	}
 
 	// 获取refresh token
 	var req LogoutRequest
-	_ = c.Bind().Body(&req)
+	_ = c.ShouldBindJSON(&req)
 
-	if err := h.userService.Logout(userID, accessToken, req.RefreshToken); err != nil {
-		return response.Fail(c, err.Error())
+	if err := h.userService.Logout(uid, accessToken, req.RefreshToken); err != nil {
+		response.Fail(c, err.Error())
+		return
 	}
 
-	h.auditService.LogSuccess(c, model.ActionLogout, model.ModuleAuth, fmt.Sprintf("%d", userID), "用户退出登录")
-	return response.SuccessWithMessage(c, "退出成功", nil)
+	h.auditService.LogSuccess(c, model.ActionLogout, model.ModuleAuth, fmt.Sprintf("%d", uid), "用户退出登录")
+	response.SuccessWithMessage(c, "退出成功", nil)
 }
 
 // ==================== 管理员用户管理 ====================
@@ -224,9 +233,9 @@ type AdminUpdateStatusRequest struct {
 }
 
 // AdminGetUserList 获取用户列表
-func (h *UserHandler) AdminGetUserList(c fiber.Ctx) error {
+func (h *UserHandler) AdminGetUserList(c *gin.Context) {
 	var req AdminUserListRequest
-	if err := c.Bind().Body(&req); err != nil {
+	if err := c.ShouldBindJSON(&req); err != nil {
 		req.Page = 1
 		req.PageSize = 10
 		req.Status = -1
@@ -241,17 +250,18 @@ func (h *UserHandler) AdminGetUserList(c fiber.Ctx) error {
 
 	users, total, err := h.userService.AdminGetUserList(req.Page, req.PageSize, req.Username, req.Phone, req.Email, req.Status)
 	if err != nil {
-		return response.Fail(c, err.Error())
+		response.Fail(c, err.Error())
+		return
 	}
 
-	return response.SuccessWithPage(c, users, total, req.Page, req.PageSize)
+	response.SuccessWithPage(c, users, total, req.Page, req.PageSize)
 }
 
 // AdminCreateUser 创建用户
-func (h *UserHandler) AdminCreateUser(c fiber.Ctx) error {
+func (h *UserHandler) AdminCreateUser(c *gin.Context) {
 	var req AdminCreateUserRequest
-	if err := validator.BindAndValidate(c, &req); err != nil {
-		return err
+	if !validator.BindAndValidate(c, &req) {
+		return
 	}
 
 	// 默认状态为启用
@@ -262,88 +272,95 @@ func (h *UserHandler) AdminCreateUser(c fiber.Ctx) error {
 	user, err := h.userService.AdminCreateUser(req.Username, req.Password, req.Nickname, req.Phone, req.Email, req.Role, req.Status)
 	if err != nil {
 		h.auditService.LogFail(c, model.ActionCreateUser, model.ModuleAdmin, req.Username, err.Error())
-		return response.Fail(c, err.Error())
+		response.Fail(c, err.Error())
+		return
 	}
 
 	h.auditService.LogSuccess(c, model.ActionCreateUser, model.ModuleAdmin, req.Username, fmt.Sprintf("创建用户: %s", req.Username))
-	return response.Success(c, user)
+	response.Success(c, user)
 }
 
 // AdminUpdateUser 更新用户
-func (h *UserHandler) AdminUpdateUser(c fiber.Ctx) error {
+func (h *UserHandler) AdminUpdateUser(c *gin.Context) {
 	var req AdminUpdateUserRequest
-	if err := validator.BindAndValidate(c, &req); err != nil {
-		return err
+	if !validator.BindAndValidate(c, &req) {
+		return
 	}
 
 	user, err := h.userService.AdminUpdateUser(req.ID, req.Nickname, req.Phone, req.Email, req.Avatar, req.Role, req.Status)
 	if err != nil {
 		h.auditService.LogFail(c, model.ActionUpdateUser, model.ModuleAdmin, fmt.Sprintf("%d", req.ID), err.Error())
-		return response.Fail(c, err.Error())
+		response.Fail(c, err.Error())
+		return
 	}
 
 	h.auditService.LogSuccess(c, model.ActionUpdateUser, model.ModuleAdmin, fmt.Sprintf("%d", req.ID), fmt.Sprintf("更新用户ID: %d", req.ID))
-	return response.Success(c, user)
+	response.Success(c, user)
 }
 
 // AdminDeleteUser 删除用户
-func (h *UserHandler) AdminDeleteUser(c fiber.Ctx) error {
+func (h *UserHandler) AdminDeleteUser(c *gin.Context) {
 	var req AdminUserIDRequest
-	if err := validator.BindAndValidate(c, &req); err != nil {
-		return err
+	if !validator.BindAndValidate(c, &req) {
+		return
 	}
 
 	if err := h.userService.AdminDeleteUser(req.ID); err != nil {
 		h.auditService.LogFail(c, model.ActionDeleteUser, model.ModuleAdmin, fmt.Sprintf("%d", req.ID), err.Error())
-		return response.Fail(c, err.Error())
+		response.Fail(c, err.Error())
+		return
 	}
 
 	h.auditService.LogSuccess(c, model.ActionDeleteUser, model.ModuleAdmin, fmt.Sprintf("%d", req.ID), fmt.Sprintf("删除用户ID: %d", req.ID))
-	return response.SuccessWithMessage(c, "删除成功", nil)
+	response.SuccessWithMessage(c, "删除成功", nil)
 }
 
 // AdminGetUserDetail 获取用户详情
-func (h *UserHandler) AdminGetUserDetail(c fiber.Ctx) error {
+func (h *UserHandler) AdminGetUserDetail(c *gin.Context) {
 	idStr := c.Query("id")
 	id, err := strconv.ParseUint(idStr, 10, 32)
 	if err != nil || id == 0 {
-		return response.Fail(c, "参数错误: id必须为有效数字")
+		response.Fail(c, "参数错误: id必须为有效数字")
+		return
 	}
 
 	user, err := h.userService.GetUserByID(uint(id))
 	if err != nil {
-		return response.Fail(c, err.Error())
+		response.Fail(c, err.Error())
+		return
 	}
 
-	return response.Success(c, user)
+	response.Success(c, user)
 }
 
 // AdminResetPassword 重置用户密码
-func (h *UserHandler) AdminResetPassword(c fiber.Ctx) error {
+func (h *UserHandler) AdminResetPassword(c *gin.Context) {
 	var req AdminResetPasswordRequest
-	if err := validator.BindAndValidate(c, &req); err != nil {
-		return err
+	if !validator.BindAndValidate(c, &req) {
+		return
 	}
 
 	if err := h.userService.AdminResetPassword(req.ID, req.NewPassword); err != nil {
 		h.auditService.LogFail(c, model.ActionResetPassword, model.ModuleAdmin, fmt.Sprintf("%d", req.ID), err.Error())
-		return response.Fail(c, err.Error())
+		response.Fail(c, err.Error())
+		return
 	}
 
 	h.auditService.LogSuccess(c, model.ActionResetPassword, model.ModuleAdmin, fmt.Sprintf("%d", req.ID), fmt.Sprintf("重置用户密码ID: %d", req.ID))
-	return response.SuccessWithMessage(c, "密码重置成功", nil)
+	response.SuccessWithMessage(c, "密码重置成功", nil)
 }
 
 // AdminUpdateUserStatus 更新用户状态
-func (h *UserHandler) AdminUpdateUserStatus(c fiber.Ctx) error {
+func (h *UserHandler) AdminUpdateUserStatus(c *gin.Context) {
 	var req AdminUpdateStatusRequest
-	if err := validator.BindAndValidate(c, &req); err != nil {
-		return err
+	if !validator.BindAndValidate(c, &req) {
+		return
 	}
 
 	if err := h.userService.AdminUpdateUserStatus(req.ID, req.Status); err != nil {
 		h.auditService.LogFail(c, model.ActionUpdateStatus, model.ModuleAdmin, fmt.Sprintf("%d", req.ID), err.Error())
-		return response.Fail(c, err.Error())
+		response.Fail(c, err.Error())
+		return
 	}
 
 	statusText := "禁用"
@@ -351,5 +368,5 @@ func (h *UserHandler) AdminUpdateUserStatus(c fiber.Ctx) error {
 		statusText = "启用"
 	}
 	h.auditService.LogSuccess(c, model.ActionUpdateStatus, model.ModuleAdmin, fmt.Sprintf("%d", req.ID), fmt.Sprintf("更新用户状态为%s, ID: %d", statusText, req.ID))
-	return response.SuccessWithMessage(c, "状态更新成功", nil)
+	response.SuccessWithMessage(c, "状态更新成功", nil)
 }

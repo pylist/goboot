@@ -7,14 +7,21 @@
 - **用户认证** - 注册、登录、JWT 双令牌机制（Access Token + Refresh Token）
 - **权限控制** - 基于角色的访问控制（RBAC），区分普通用户和管理员
 - **用户管理** - 完整的用户 CRUD、密码重置、状态管理
+- **文件上传** - 支持单文件/多文件/图片上传，自动文件类型校验
+- **系统配置** - 数据库配置服务，支持分组管理和缓存
+- **审计日志** - 记录用户操作日志，支持按时间/模块/操作查询
+- **邮件服务** - 支持密码重置邮件发送
+- **定时任务** - 基于 cron 的定时任务调度
+- **限流控制** - 基于 Redis 的滑动窗口限流
 - **安全性** - bcrypt 密码加密、令牌黑名单、软删除
 - **日志系统** - 结构化日志输出，支持文件轮转
+- **优雅关闭** - 支持服务优雅关闭
 
 ## 技术栈
 
 | 组件 | 技术 |
 |------|------|
-| Web 框架 | Fiber |
+| Web 框架 | Gin |
 | ORM | GORM |
 | 数据库 | MySQL |
 | 缓存 | Redis |
@@ -112,10 +119,14 @@ go run main.go
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
+| GET | `/ping` | 心跳检测 |
+| GET | `/health` | 健康检查 |
 | POST | `/api/auth/register` | 用户注册 |
 | POST | `/api/auth/login` | 用户登录 |
 | POST | `/api/auth/refreshToken` | 刷新令牌 |
 | POST | `/api/auth/logout` | 退出登录 |
+| POST | `/api/auth/forgotPassword` | 忘记密码（发送重置邮件） |
+| POST | `/api/auth/resetPassword` | 重置密码 |
 
 ### 用户接口（需认证）
 
@@ -124,6 +135,16 @@ go run main.go
 | GET | `/api/user/profile` | 获取个人信息 |
 | POST | `/api/user/updateProfile` | 更新个人信息 |
 | POST | `/api/user/changePassword` | 修改密码 |
+
+### 文件上传接口（需认证）
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| POST | `/api/upload/file` | 上传单个文件 |
+| POST | `/api/upload/image` | 上传图片 |
+| POST | `/api/upload/files` | 批量上传文件 |
+| POST | `/api/upload/delete` | 删除文件 |
+| GET | `/api/upload/info` | 获取文件信息 |
 
 ### 管理员接口（需管理员权限）
 
@@ -136,6 +157,22 @@ go run main.go
 | POST | `/api/admin/user/delete` | 删除用户 |
 | POST | `/api/admin/user/resetPassword` | 重置密码 |
 | POST | `/api/admin/user/updateStatus` | 更新状态 |
+| POST | `/api/admin/audit/list` | 审计日志列表 |
+
+### 系统配置接口（需管理员权限）
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/config/public` | 获取公开配置（无需认证） |
+| GET | `/api/admin/config/list` | 获取所有配置 |
+| GET | `/api/admin/config/group` | 按分组获取配置 |
+| POST | `/api/admin/config/add` | 创建配置 |
+| POST | `/api/admin/config/update` | 更新配置 |
+| POST | `/api/admin/config/delete` | 删除配置 |
+| POST | `/api/admin/config/batchUpdate` | 批量更新配置 |
+| POST | `/api/admin/config/refresh` | 刷新配置缓存 |
+| GET | `/api/admin/config/email` | 获取邮件配置 |
+| POST | `/api/admin/config/email` | 更新邮件配置 |
 
 ### 请求示例
 
@@ -179,10 +216,10 @@ type LoginRequest struct {
 }
 
 // 在 Handler 中使用
-func (h *Handler) Login(c fiber.Ctx) error {
+func (h *Handler) Login(c *gin.Context) {
     var req LoginRequest
-    if err := validator.BindAndValidate(c, &req); err != nil {
-        return err  // 自动返回标准错误响应
+    if !validator.BindAndValidate(c, &req) {
+        return  // 自动返回标准错误响应
     }
     // 验证通过，继续处理...
 }
@@ -269,24 +306,25 @@ type Request struct {
 }
 ```
 
-### Fiber 集成方法
+### Gin 集成方法
 
-| 方法 | 说明 |
-|------|------|
-| `validator.BindAndValidate(c, &req)` | 绑定 Body 并验证 |
-| `validator.BindQueryAndValidate(c, &req)` | 绑定 Query 参数并验证 |
-| `validator.MustValidate(c, &req)` | 仅验证（不绑定） |
-| `validator.Validate(&req)` | 直接验证结构体 |
+| 方法 | 说明 | 返回值 |
+|------|------|--------|
+| `validator.BindAndValidate(c, &req)` | 绑定 JSON Body 并验证 | `bool` (成功返回 true) |
+| `validator.BindQueryAndValidate(c, &req)` | 绑定 Query 参数并验证 | `bool` (成功返回 true) |
+| `validator.MustValidate(c, &req)` | 仅验证（不绑定） | `bool` (成功返回 true) |
+| `validator.Validate(&req)` | 直接验证结构体 | `error` |
 
 ## 依赖说明
 
 | 依赖 | 用途 |
 |------|------|
-| gofiber/fiber | Web 框架 |
+| gin-gonic/gin | Web 框架 |
 | gorm.io/gorm | ORM 框架 |
 | golang-jwt/jwt | JWT 令牌 |
 | redis/go-redis | Redis 客户端 |
 | spf13/viper | 配置管理 |
+| robfig/cron | 定时任务 |
 | golang.org/x/crypto | 密码加密 (bcrypt) |
 | natefinch/lumberjack | 日志轮转 |
 

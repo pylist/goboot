@@ -3,9 +3,10 @@ package handler
 import (
 	"context"
 	"goboot/pkg/database"
+	"net/http"
 	"time"
 
-	"github.com/gofiber/fiber/v3"
+	"github.com/gin-gonic/gin"
 )
 
 type HealthStatus struct {
@@ -14,12 +15,12 @@ type HealthStatus struct {
 }
 
 // HealthCheck 健康检查接口，检查 MySQL 和 Redis 连接状态
-func HealthCheck(c fiber.Ctx) error {
+func HealthCheck(c *gin.Context) {
 	status := HealthStatus{
 		Status: "ok",
 		Checks: make(map[string]string),
 	}
-	httpStatus := fiber.StatusOK
+	httpStatus := http.StatusOK
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
@@ -29,11 +30,11 @@ func HealthCheck(c fiber.Ctx) error {
 	if err != nil {
 		status.Checks["mysql"] = "error: " + err.Error()
 		status.Status = "error"
-		httpStatus = fiber.StatusServiceUnavailable
+		httpStatus = http.StatusServiceUnavailable
 	} else if err := sqlDB.PingContext(ctx); err != nil {
 		status.Checks["mysql"] = "error: " + err.Error()
 		status.Status = "error"
-		httpStatus = fiber.StatusServiceUnavailable
+		httpStatus = http.StatusServiceUnavailable
 	} else {
 		status.Checks["mysql"] = "ok"
 	}
@@ -42,14 +43,14 @@ func HealthCheck(c fiber.Ctx) error {
 	if err := database.RDB.Ping(ctx).Err(); err != nil {
 		status.Checks["redis"] = "error: " + err.Error()
 		status.Status = "error"
-		httpStatus = fiber.StatusServiceUnavailable
+		httpStatus = http.StatusServiceUnavailable
 	} else {
 		status.Checks["redis"] = "ok"
 	}
 
-	return c.Status(httpStatus).JSON(status)
+	c.JSON(httpStatus, status)
 }
 
-func Ping(c fiber.Ctx) error {
-	return c.SendString("pong")
+func Ping(c *gin.Context) {
+	c.String(http.StatusOK, "pong")
 }

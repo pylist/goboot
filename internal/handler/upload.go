@@ -5,7 +5,7 @@ import (
 	"goboot/internal/service"
 	"goboot/pkg/response"
 
-	"github.com/gofiber/fiber/v3"
+	"github.com/gin-gonic/gin"
 )
 
 type UploadHandler struct {
@@ -30,27 +30,29 @@ func NewUploadHandler() *UploadHandler {
 // @Param category formance string false "文件分类目录"
 // @Success 200 {object} response.Response{data=service.FileInfo}
 // @Router /api/upload/file [post]
-func (h *UploadHandler) UploadFile(c fiber.Ctx) error {
+func (h *UploadHandler) UploadFile(c *gin.Context) {
 	// 获取上传的文件
 	file, err := c.FormFile("file")
 	if err != nil {
-		return response.Fail(c, "获取上传文件失败: "+err.Error())
+		response.Fail(c, "获取上传文件失败: "+err.Error())
+		return
 	}
 
 	// 获取分类目录(可选)
-	category := c.FormValue("category", "files")
+	category := c.DefaultPostForm("category", "files")
 
 	// 上传文件
 	fileInfo, err := h.uploadService.UploadFile(file, category)
 	if err != nil {
 		h.auditService.LogFail(c, model.ActionUpload, model.ModuleFile, file.Filename, err.Error())
-		return response.Fail(c, err.Error())
+		response.Fail(c, err.Error())
+		return
 	}
 
 	// 记录审计日志
 	h.auditService.LogSuccess(c, model.ActionUpload, model.ModuleFile, fileInfo.Path, "上传文件成功")
 
-	return response.Success(c, fileInfo)
+	response.Success(c, fileInfo)
 }
 
 // UploadImage 上传图片
@@ -63,27 +65,29 @@ func (h *UploadHandler) UploadFile(c fiber.Ctx) error {
 // @Param category formData string false "图片分类目录"
 // @Success 200 {object} response.Response{data=service.FileInfo}
 // @Router /api/upload/image [post]
-func (h *UploadHandler) UploadImage(c fiber.Ctx) error {
+func (h *UploadHandler) UploadImage(c *gin.Context) {
 	// 获取上传的文件
 	file, err := c.FormFile("file")
 	if err != nil {
-		return response.Fail(c, "获取上传文件失败: "+err.Error())
+		response.Fail(c, "获取上传文件失败: "+err.Error())
+		return
 	}
 
 	// 获取分类目录(可选)
-	category := c.FormValue("category", "images")
+	category := c.DefaultPostForm("category", "images")
 
 	// 上传图片
 	fileInfo, err := h.uploadService.UploadImage(file, category)
 	if err != nil {
 		h.auditService.LogFail(c, model.ActionUpload, model.ModuleFile, file.Filename, err.Error())
-		return response.Fail(c, err.Error())
+		response.Fail(c, err.Error())
+		return
 	}
 
 	// 记录审计日志
 	h.auditService.LogSuccess(c, model.ActionUpload, model.ModuleFile, fileInfo.Path, "上传图片成功")
 
-	return response.Success(c, fileInfo)
+	response.Success(c, fileInfo)
 }
 
 // UploadFiles 批量上传文件
@@ -96,21 +100,23 @@ func (h *UploadHandler) UploadImage(c fiber.Ctx) error {
 // @Param category formData string false "文件分类目录"
 // @Success 200 {object} response.Response{data=UploadFilesResponse}
 // @Router /api/upload/files [post]
-func (h *UploadHandler) UploadFiles(c fiber.Ctx) error {
+func (h *UploadHandler) UploadFiles(c *gin.Context) {
 	// 获取表单
 	form, err := c.MultipartForm()
 	if err != nil {
-		return response.Fail(c, "解析表单失败: "+err.Error())
+		response.Fail(c, "解析表单失败: "+err.Error())
+		return
 	}
 
 	// 获取文件列表
 	files := form.File["files"]
 	if len(files) == 0 {
-		return response.Fail(c, "请选择要上传的文件")
+		response.Fail(c, "请选择要上传的文件")
+		return
 	}
 
 	// 获取分类目录(可选)
-	category := c.FormValue("category", "files")
+	category := c.DefaultPostForm("category", "files")
 
 	// 批量上传
 	results, errs := h.uploadService.UploadFiles(files, category)
@@ -127,7 +133,7 @@ func (h *UploadHandler) UploadFiles(c fiber.Ctx) error {
 			"批量上传成功"+string(rune(len(results)))+"个文件")
 	}
 
-	return response.Success(c, fiber.Map{
+	response.Success(c, gin.H{
 		"success": results,
 		"errors":  errMsgs,
 		"total":   len(files),
@@ -144,26 +150,29 @@ func (h *UploadHandler) UploadFiles(c fiber.Ctx) error {
 // @Param body body DeleteFileRequest true "删除文件请求"
 // @Success 200 {object} response.Response
 // @Router /api/upload/delete [post]
-func (h *UploadHandler) DeleteFile(c fiber.Ctx) error {
+func (h *UploadHandler) DeleteFile(c *gin.Context) {
 	var req DeleteFileRequest
-	if err := c.Bind().Body(&req); err != nil {
-		return response.Fail(c, "参数错误: "+err.Error())
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, "参数错误: "+err.Error())
+		return
 	}
 
 	if req.Path == "" {
-		return response.Fail(c, "文件路径不能为空")
+		response.Fail(c, "文件路径不能为空")
+		return
 	}
 
 	// 删除文件
 	if err := h.uploadService.DeleteFile(req.Path); err != nil {
 		h.auditService.LogFail(c, model.ActionDelete, model.ModuleFile, req.Path, err.Error())
-		return response.Fail(c, "删除文件失败: "+err.Error())
+		response.Fail(c, "删除文件失败: "+err.Error())
+		return
 	}
 
 	// 记录审计日志
 	h.auditService.LogSuccess(c, model.ActionDelete, model.ModuleFile, req.Path, "删除文件成功")
 
-	return response.SuccessWithMessage(c, "删除成功", nil)
+	response.SuccessWithMessage(c, "删除成功", nil)
 }
 
 // GetFileInfo 获取文件信息
@@ -175,19 +184,21 @@ func (h *UploadHandler) DeleteFile(c fiber.Ctx) error {
 // @Param path query string true "文件路径"
 // @Success 200 {object} response.Response{data=service.FileInfo}
 // @Router /api/upload/info [get]
-func (h *UploadHandler) GetFileInfo(c fiber.Ctx) error {
+func (h *UploadHandler) GetFileInfo(c *gin.Context) {
 	path := c.Query("path")
 	if path == "" {
-		return response.Fail(c, "文件路径不能为空")
+		response.Fail(c, "文件路径不能为空")
+		return
 	}
 
 	// 获取文件信息
 	info, err := h.uploadService.GetFileInfo(path)
 	if err != nil {
-		return response.Fail(c, err.Error())
+		response.Fail(c, err.Error())
+		return
 	}
 
-	return response.Success(c, info)
+	response.Success(c, info)
 }
 
 // DeleteFileRequest 删除文件请求
