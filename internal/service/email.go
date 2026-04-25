@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/smtp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -178,10 +179,12 @@ func (s *EmailService) VerifyResetToken(token string) (uint, error) {
 		return 0, errors.New("重置链接无效或已过期")
 	}
 
-	var userID uint
-	fmt.Sscanf(userIDStr, "%d", &userID)
+	uid, err := strconv.ParseUint(userIDStr, 10, 64)
+	if err != nil {
+		return 0, errors.New("重置token数据异常")
+	}
 
-	return userID, nil
+	return uint(uid), nil
 }
 
 // DeleteResetToken 删除重置 token

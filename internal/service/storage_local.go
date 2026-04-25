@@ -48,16 +48,22 @@ func (s *LocalStorage) Upload(file *multipart.FileHeader, path string, filename 
 		filename = filename + ext
 	}
 
-	// 完整存储路径
-	fullPath := filepath.Join(s.basePath, path)
+	// 完整存储路径(校验防穿越)
+	fullPath, err := s.safePath(path)
+	if err != nil {
+		return nil, err
+	}
 
 	// 确保目录存在
 	if err := os.MkdirAll(fullPath, 0755); err != nil {
 		return nil, fmt.Errorf("创建目录失败: %v", err)
 	}
 
-	// 完整文件路径
-	filePath := filepath.Join(fullPath, filename)
+	// 完整文件路径(再次校验,防止 filename 含 ../)
+	filePath, err := s.safePath(path, filename)
+	if err != nil {
+		return nil, err
+	}
 
 	// 创建目标文件
 	dst, err := os.Create(filePath)
@@ -97,16 +103,22 @@ func (s *LocalStorage) UploadFromReader(reader io.Reader, size int64, path strin
 	// 获取扩展名
 	ext := strings.ToLower(filepath.Ext(filename))
 
-	// 完整存储路径
-	fullPath := filepath.Join(s.basePath, path)
+	// 完整存储路径(校验防穿越)
+	fullPath, err := s.safePath(path)
+	if err != nil {
+		return nil, err
+	}
 
 	// 确保目录存在
 	if err := os.MkdirAll(fullPath, 0755); err != nil {
 		return nil, fmt.Errorf("创建目录失败: %v", err)
 	}
 
-	// 完整文件路径
-	filePath := filepath.Join(fullPath, filename)
+	// 完整文件路径(再次校验)
+	filePath, err := s.safePath(path, filename)
+	if err != nil {
+		return nil, err
+	}
 
 	// 创建目标文件
 	dst, err := os.Create(filePath)
@@ -138,7 +150,10 @@ func (s *LocalStorage) UploadFromReader(reader io.Reader, size int64, path strin
 
 // Delete 删除文件
 func (s *LocalStorage) Delete(path string) error {
-	fullPath := filepath.Join(s.basePath, path)
+	fullPath, err := s.safePath(path)
+	if err != nil {
+		return err
+	}
 
 	// 检查文件是否存在
 	if _, err := os.Stat(fullPath); os.IsNotExist(err) {
@@ -154,8 +169,11 @@ func (s *LocalStorage) Delete(path string) error {
 
 // Exists 检查文件是否存在
 func (s *LocalStorage) Exists(path string) (bool, error) {
-	fullPath := filepath.Join(s.basePath, path)
-	_, err := os.Stat(fullPath)
+	fullPath, err := s.safePath(path)
+	if err != nil {
+		return false, err
+	}
+	_, err = os.Stat(fullPath)
 	if err == nil {
 		return true, nil
 	}
@@ -174,7 +192,10 @@ func (s *LocalStorage) GetURL(path string) string {
 
 // GetInfo 获取文件信息
 func (s *LocalStorage) GetInfo(path string) (*FileInfo, error) {
-	fullPath := filepath.Join(s.basePath, path)
+	fullPath, err := s.safePath(path)
+	if err != nil {
+		return nil, err
+	}
 
 	stat, err := os.Stat(fullPath)
 	if err != nil {
@@ -201,6 +222,20 @@ func (s *LocalStorage) GetInfo(path string) (*FileInfo, error) {
 // generateFilename 生成唯一文件名
 func (s *LocalStorage) generateFilename(ext string) string {
 	return uuid.New().String() + ext
+}
+
+// safePath 校验并解析用户提供的相对路径,确保最终路径仍位于 basePath 内,防止 ../ 目录穿越
+func (s *LocalStorage) safePath(parts ...string) (string, error) {
+	base, err := filepath.Abs(s.basePath)
+	if err != nil {
+		return "", fmt.Errorf("解析存储根目录失败: %v", err)
+	}
+	full := filepath.Join(append([]string{base}, parts...)...)
+	rel, err := filepath.Rel(base, full)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("非法的文件路径")
+	}
+	return full, nil
 }
 
 // getMimeType 根据扩展名获取MIME类型
